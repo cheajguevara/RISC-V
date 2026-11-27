@@ -1,0 +1,492 @@
+RISC-V UART SIMULATION AND FPGA BRING-UP
+======================================
+
+Attribution
+-----------
+Based on Angelo Jacobo's original RISC-V project, with local changes.
+Thank you to Angelo for the original core, peripherals, and examples:
+https://github.com/AngeloJacobo/RISC-V
+
+These instructions and UART test helpers were written for THIS repository.
+The separate RISC-V_SOC reference directory was consulted read-only for
+workflow context. No source code or private IP was copied from it.
+
+FIRST-TIME READER: START HERE
+----------------------------
+Follow sections 1, 2, and 3 in order, then choose section 4 (Questa) or
+section 5 (Verilator). You can run both, one after the other.
+Sections 7-8 are ONLY for physical FPGA hardware; skip them for simulation.
+
+There are two different terminals in this guide:
+  PowerShell = a Windows terminal, with a prompt such as PS F:\...>
+  WSL/Bash   = an Ubuntu terminal, with a prompt such as user@host:...$
+Do not paste Bash commands directly into PowerShell, or vice versa.
+The leading prompts are examples, not part of the commands.
+PowerShell uses a backtick (`) to continue a command on the next line.
+Bash uses a backslash (\). Do not put spaces after either continuation mark.
+
+The full process is:
+  C greeting + startup assembly + UART library
+      -> RISC-V cross-compiler and linker -> uart.elf
+      -> objcopy -> uart.bin -> word conversion -> memory.mem
+      -> load into simulated SoC RAM -> CPU executes firmware
+      -> UART transmits bytes -> testbench checks "Hi from UART"
+
+The C compiler does NOT simulate hardware. Questa/Verilator simulate the
+Verilog CPU and peripherals. The firmware is executed by that simulated CPU.
+No FPGA board, USB-UART adapter, or physical COM port is needed for this.
+
+1. What this test verifies
+-------------------------
+The existing extra\test_uart.c calls uart_print("Hi from UART").
+The new rv32i_uart_TB.sv runs that firmware on the actual SoC, decodes the
+uart_tx serial pin, and checks all 12 bytes, start/stop bits, and firmware
+completion. Missing bytes, extra bytes, mismatches, and timeout are failures.
+This is a TX smoke test, NOT an RX, loopback, or full UART regression.
+
+Expected final output:
+  UART PASS: received all 12 bytes: Hi from UART
+
+Do not accept just a CPU PASS, simulator exit code, or waveform activity as
+evidence of correct UART output. Require the exact UART PASS line above.
+Questa can return zero after a testbench $fatal; both the runner and the
+manual steps also check the PASS text so these failures are not accepted.
+
+Simulation settings: 100 MHz clock, 8 data bits, no parity, 1 stop bit.
+ICARUS is the existing RTL's portable/fast simulation define, even when using
+Questa or Verilator. It avoids Xilinx IOBUF primitives and requests 2 Mbaud.
+The integer divider actually gives a 480 ns bit period (about 2.083 Mbaud).
+The testbench uses this exact period, not an assumed 500 ns.
+Never use ICARUS for the FPGA build.
+
+2. Install tools and get the project (one-time setup)
+----------------------------------------------------
+Do not reinstall tools that already work. On a managed/shared machine, ask
+your administrator before installing software, enabling WSL, or rebooting.
+These are instructions for the reader; installations were not performed
+while writing this guide.
+
+2A. Install Git on Windows
+  Download Git for Windows from https://git-scm.com/downloads/win
+  Run its installer and select the option that makes Git available from the
+  command line. Open a NEW PowerShell terminal after installation:
+    git --version
+  You should see a Git version, not "command not found".
+
+2B. Install WSL and Ubuntu (Windows 10/11 with WSL support)
+  Official instructions:
+    https://learn.microsoft.com/windows/wsl/install
+
+  First check in ordinary PowerShell:
+    wsl --list --verbose
+  If a working Ubuntu distribution is already installed, use it. This flow
+  was tested on Ubuntu 24.04 under WSL.
+
+  If none is installed, open PowerShell as Administrator, with approval:
+    wsl --install -d Ubuntu-24.04
+  Restart Windows ONLY if the installation requests it. Launch Ubuntu from
+  the Start menu, or from ordinary PowerShell:
+    wsl -d Ubuntu-24.04
+  On first launch, create a Linux username/password when prompted. This is
+  separate from your Windows login. sudo uses this Linux password; typing it
+  does not display characters.
+
+  The later "wsl --cd ..." commands use the default WSL distribution.
+  Check its name with:
+    wsl --list --verbose
+  If Ubuntu-24.04 is not the default, either add "-d Ubuntu-24.04" to each
+  wsl command, or deliberately set it as your default:
+    wsl --set-default Ubuntu-24.04
+  Substitute your actual Ubuntu distribution name when different.
+
+2C. Install the RISC-V compiler and Verilator INSIDE Ubuntu/WSL
+  In the Ubuntu/Bash terminal, NOT PowerShell:
+    sudo apt update
+    sudo apt install gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf \
+        verilator build-essential coreutils
+
+  gcc-riscv64-unknown-elf:       builds firmware for the simulated RISC-V CPU
+  binutils-riscv64-unknown-elf:  objcopy, readelf, objdump, and size tools
+  verilator:                   compiles the Verilog simulator
+  build-essential:             host C++ compiler and make for Verilator
+  coreutils:                   stat and od for the memory-image conversion
+
+  Verify in Ubuntu/Bash:
+    riscv64-unknown-elf-gcc --version
+    riscv64-unknown-elf-objcopy --version
+    verilator --version
+    g++ --version
+    make --version
+    command -v od stat
+
+  Verilator must be 5.x with --binary and --timing support. Ubuntu 24.04's
+  packaged Verilator 5.020 was used here. If your older distribution supplies
+  a version without these options, use the supported Ubuntu 24.04 environment
+  or have your administrator provision a suitable Verilator.
+
+  Optional waveform viewer, installed INSIDE Ubuntu:
+    sudo apt install gtkwave
+  WSL GUI support is needed to launch GTKWave from Ubuntu. Otherwise use a
+  Windows waveform viewer or Questa's GUI; viewing waves is not required
+  for the pass/fail test.
+
+  To leave the Ubuntu terminal and return to PowerShell:
+    exit
+
+2D. Install QuestaSim on Windows (only for the Questa flow)
+  Obtain the approved Windows QuestaSim installer and a valid simulation
+  license from your organization/Siemens:
+    https://eda.sw.siemens.com/en-US/ic/questa/simulation/questa-sim/
+  Install the simulator component that provides vlib.exe, vlog.exe, and
+  vsim.exe. Have your license administrator configure the license according
+  to your installed version. Do not put license details in this repository.
+  Verilator is open source and does not require a Questa license.
+
+  In PowerShell, add YOUR installation's win64 directory for this session:
+    $env:Path = 'C:\questasim64_2024.1\win64;' + $env:Path
+  The path above is this machine's example, not a universal install path.
+  You must repeat it in a new terminal unless your administrator configures
+  PATH persistently.
+
+  Verify in PowerShell:
+    Get-Command vlib,vlog,vsim
+    vsim -version
+  A successful version check proves the program exists, not that a simulation
+  license is available. A license checkout failure during vsim must be fixed
+  with your license administrator.
+
+2E. Obtain the project
+  If you already have this working checkout, skip cloning and use its test
+  directory. For a NEW checkout, in ordinary PowerShell:
+    New-Item -ItemType Directory -Force 'F:\ARM_EXP' | Out-Null
+    Set-Location 'F:\ARM_EXP'
+    git clone https://github.com/cheajguevara/RISC-V.git
+    Set-Location 'F:\ARM_EXP\RISC-V\test'
+
+  If F: does not exist on your machine, choose a directory on an available
+  drive and replace the example absolute paths throughout this guide.
+  Do not clone over an existing RISC-V directory.
+  Public cloning does not require gh authentication. Committing/pushing to
+  GitHub is separate from compiling and simulating.
+
+  The repository owner must publish these LOCAL changes before others can
+  get the new helpers with git clone/pull. Alternatively, share the updated
+  project folder. Confirm these files exist in your checkout:
+    Get-Item .\run_uart.sh, .\run_uart.ps1, .\rv32i_uart_TB.sv
+    Get-Item .\entry.s, .\rv32i_linkerscript.ld, .\rv32i_soc.v
+    Get-Item .\extra\test_uart.c, .\lib\uart.c, .\lib\rv32i.h
+  If any are missing, obtain the updated project before proceeding.
+
+  Confirm WSL can see this Windows folder, from PowerShell:
+    wsl --cd 'F:\ARM_EXP\RISC-V\test' -- bash -c 'pwd; ls run_uart.sh'
+  A Windows F: drive normally appears as /mnt/f inside WSL. Keep the Windows
+  and WSL tools pointed at the SAME checkout, not two different copies.
+
+The name riscv64-unknown-elf-gcc is correct: the runner explicitly compiles
+RV32I + Zicsr, ilp32, with no compressed/multiply/divide instructions.
+This focused build uses -nostdlib; newlib, FreeRTOS, elf2hex, and a clone of
+riscv-tests are NOT required. Do not use the older test.sh for these steps:
+it has unrelated test-suite cloning and user-specific FreeRTOS paths.
+
+Use the test directory in YOUR checkout. Examples below use:
+  F:\ARM_EXP\RISC-V\test
+Windows paths use backslashes; commands inside Bash use Unix path syntax.
+
+3. Generate the ELF, binary, and memory image
+--------------------------------------------
+3A. Recommended: use the supplied firmware builder
+In PowerShell (not Ubuntu):
+  Set-Location 'F:\ARM_EXP\RISC-V\test'
+  wsl --cd 'F:\ARM_EXP\RISC-V\test' -- bash run_uart.sh firmware
+  if ($LASTEXITCODE -ne 0) { throw 'Firmware build failed' }
+
+This compiles ONLY entry.s, lib\uart.c, and extra\test_uart.c with the
+existing linker script. It disables relaxation to preserve startup's gp
+initialization, and creates:
+  build_uart\uart.elf        RV32 executable
+  build_uart\uart.map        linker map
+  build_uart\uart.bin        full 81920-byte memory image
+  build_uart\memory.mem      20480 little-endian 32-bit hex words
+
+The data area starts at 0x10000; the binary conversion preserves that gap.
+Do not concatenate .text and .data or write one byte per memory.mem line.
+The testbench loads memory.mem directly into uut.m1.memory_regfile.
+
+What the source files do:
+  extra\test_uart.c:        main() requests the "Hi from UART" greeting
+  lib\uart.c:              polls the UART busy register and writes each byte
+  lib\rv32i.h:             declares UART functions and register addresses
+  entry.s:                 CPU startup, stack setup, main call, exit marker
+  rv32i_linkerscript.ld:    places instructions/data and defines memory limits
+
+What the outputs mean:
+  ELF (.elf):  executable with RISC-V machine code, sections, and symbols.
+               It is NOT a Windows executable; do not double-click it.
+  Map (.map):  text report of where code, data, and symbols were linked.
+  BIN (.bin):  raw bytes for the memory image, without the ELF metadata.
+  MEM (.mem):  text hex words that Verilog's $readmemh can read.
+  VCD (.vcd):  signal history generated AFTER simulation, not firmware.
+
+The firmware ELF and the Verilator executable are different things:
+  uart.elf is for the simulated RISC-V CPU.
+  build_uart\obj_dir\Vrv32i_uart_TB is a Linux host simulator for WSL.
+
+3B. Optional: generate the files manually to understand each step
+The builder in 3A already performs these commands; you do not need both.
+Open Ubuntu/Bash in the test directory, from PowerShell:
+  wsl --cd 'F:\ARM_EXP\RISC-V\test' -- bash
+
+Now run the following in that Ubuntu/Bash terminal. Stop on any error.
+The surrounding parentheses run the commands in a subshell; set -e ensures
+a failed step stops this block without using stale output.
+
+  (
+    set -e
+    mkdir -p build_uart
+
+    riscv64-unknown-elf-gcc -march=rv32i_zicsr -mabi=ilp32 -mno-relax \
+        -ffunction-sections -fdata-sections -nostdlib -Ilib \
+        -Wl,--gc-sections -Wl,-Map,build_uart/uart.map \
+        -T rv32i_linkerscript.ld entry.s lib/uart.c extra/test_uart.c \
+        -o build_uart/uart.elf
+
+    riscv64-unknown-elf-objcopy -O binary --gap-fill=0 --pad-to=81920 \
+        build_uart/uart.elf build_uart/uart.bin
+
+    test "$(stat -c %s build_uart/uart.bin)" -eq 81920
+    od -An -v -w4 -tx4 build_uart/uart.bin > build_uart/memory.mem
+    test "$(wc -l < build_uart/memory.mem)" -eq 20480
+    echo "Firmware image generated successfully"
+  )
+
+Explanation of the compiler/linker flags:
+  -march=rv32i_zicsr   RV32 integer instructions plus CSR instructions
+  -mabi=ilp32         32-bit integer/long/pointer calling convention
+  -mno-relax          keeps startup's gp initialization intact
+  -nostdlib           uses this project's startup, not an OS runtime/libc
+  -Ilib              finds rv32i.h for the C files
+  -T ...ld           selects this SoC's linker memory layout
+  --gc-sections      discards unused code/data sections
+  -Map,...           writes a readable linker map
+  -o ...elf          names the executable output
+
+GCC compiles the C and assembly and invokes the linker in this one command.
+No separate .o files are required for this small example. If you add printf,
+malloc, or other standard-library calls later, this no-libc build may need
+additional runtime support; it intentionally covers only the UART greeting.
+
+objcopy preserves the linked data address and fills the gaps with zero.
+--pad-to=81920 pads to the SoC's full 80 KiB memory range. The size check
+rejects an image outside that range instead of letting it silently overflow.
+od writes one 32-bit word per line on little-endian Ubuntu/WSL; the testbench
+RAM holds 32-bit words, not individual byte lines.
+
+3C. Inspect and verify the generated ELF/image
+In Ubuntu/Bash, still in the test directory:
+  riscv64-unknown-elf-readelf -h build_uart/uart.elf
+  riscv64-unknown-elf-size build_uart/uart.elf
+  riscv64-unknown-elf-objdump -d build_uart/uart.elf \
+      > build_uart/uart.disasm.txt
+  head -n 25 build_uart/uart.disasm.txt
+  stat -c '%s bytes' build_uart/uart.bin
+  wc -l build_uart/memory.mem
+  head -n 4 build_uart/memory.mem
+
+Check:
+  readelf: ELF32, little endian, machine RISC-V, entry address 0x0
+  binary:  81920 bytes
+  MEM:     20480 lines of 32-bit hex words
+  disasm:  _start exists at address 0; main and uart_print are present
+
+If a check differs, stop and investigate before running the simulator.
+The image size includes padding; it is not the amount of actual program code.
+After editing C/assembly or the linker script, rebuild the image. After
+editing Verilog/SystemVerilog, recompile the simulator. Never reuse an old
+ELF/MEM and assume it contains your latest greeting.
+
+Return to PowerShell for section 4 or the Windows commands in section 5:
+  exit
+
+4. QuestaSim: Windows PowerShell
+--------------------------------
+After step 3, run the following from the test directory. Stop if any command
+fails. Compile existing .v files separately from the SystemVerilog testbench.
+
+  if (!(Test-Path 'uart_work')) { vlib uart_work }
+  if ($LASTEXITCODE -ne 0) { throw 'vlib failed' }
+
+  $rtl = @(Get-ChildItem '..\rtl\*.v' | ForEach-Object { $_.FullName })
+  vlog -work uart_work '+incdir+..\rtl' '+define+ICARUS' @rtl rv32i_soc.v
+  if ($LASTEXITCODE -ne 0) { throw 'RTL compilation failed' }
+
+  vlog -sv -work uart_work '+incdir+..\rtl' rv32i_uart_TB.sv
+  if ($LASTEXITCODE -ne 0) { throw 'Testbench compilation failed' }
+
+  vsim -c -lib uart_work rv32i_uart_TB '-voptargs=+acc' '+TRACE' `
+      -l 'build_uart\questa_uart.log' `
+      -do 'onerror {quit -code 1}; onbreak {quit -code 1}; run -all; quit -code 0'
+  if ($LASTEXITCODE -ne 0) { throw 'Questa simulation failed' }
+  if (!(Select-String -Path 'build_uart\questa_uart.log' -SimpleMatch `
+      'UART PASS: received all 12 bytes: Hi from UART' -Quiet)) {
+      throw 'UART PASS was not reported'
+  }
+
+If local policy permits running reviewed PowerShell scripts, the equivalent
+one-command runner (which also builds firmware) is:
+  .\run_uart.ps1 -Simulator questa
+
+This machine currently blocks .ps1 execution. The manual commands above were
+used for validation; no execution policy was changed. Do not bypass team
+policy. The wrapper itself was not executed under this policy.
+
+Optional GUI after compilation:
+  vsim -lib uart_work rv32i_uart_TB '+TRACE' -voptargs='+acc'
+In Questa's Transcript pane:
+  add wave sim:/rv32i_uart_TB/clk
+  add wave sim:/rv32i_uart_TB/rst
+  add wave sim:/rv32i_uart_TB/tx
+  add wave sim:/rv32i_uart_TB/count
+  run -all
+
+5. Verilator: WSL from PowerShell
+---------------------------------
+This command rebuilds firmware, compiles the simulator, and runs the check:
+  Set-Location 'F:\ARM_EXP\RISC-V\test'
+  wsl --cd 'F:\ARM_EXP\RISC-V\test' -- bash run_uart.sh verilator
+  if ($LASTEXITCODE -ne 0) { throw 'Verilator UART test failed' }
+
+On native Linux, from the test directory:
+  bash run_uart.sh verilator
+
+If PowerShell scripts are permitted, the equivalent Windows wrapper is:
+  .\run_uart.ps1 -Simulator verilator
+
+The runner uses --binary --timing --trace -DICARUS and the same RTL,
+firmware, and serial checker as Questa; no handwritten C++ harness is needed.
+Existing RTL warnings remain visible in build_uart\verilator_build.log.
+-Wno-fatal permits those warnings, but compile errors and runtime failures
+still fail the runner. This is a simulation flow, not a clean-lint claim.
+
+6. Results, waveforms, and troubleshooting
+------------------------------------------
+  build_uart\questa_uart.log       Questa output
+  build_uart\verilator_uart.log    Verilator output
+  build_uart\verilator_build.log   build output and warnings
+  build_uart\uart.vcd              waveform, overwritten by the latest run
+  uart_work                       generated Questa library
+
+Open uart.vcd in GTKWave; inspect clk, rst, tx, received, and count.
+The successful test finishes at approximately 62.6 us of simulated time.
+The watchdog is 1 ms. No physical serial port is needed for simulation.
+Do not run both flows concurrently in the same checkout: generated images
+and the VCD file are shared.
+Generated simulator files are ignored by test\.gitignore.
+build_uart and uart_work contain only generated outputs; they can be removed
+when cleaning before a commit. Rebuild firmware and recompile the simulator
+using sections 3-5 to regenerate them. Do not delete sources or the guide.
+
+If Bash reports "pipefail" with a stray carriage return, the shell script was
+checked out with CRLF. Keep run_uart.sh in LF format; .gitattributes enforces
+this for future checkouts.
+If Questa reports missing IOBUF, verify +define+ICARUS was used for the RTL.
+If UART timeout/mismatch occurs, verify the firmware build succeeded, the
+working directory is test, and the firmware/testbench expected text matches.
+Do not change just the expected string to hide a failure.
+The original core traps on ebreak and can restart at mtvec=0; the UART test
+latches the valid completion registers before the last frame drains.
+
+7. FPGA prerequisites and required changes (NOT hardware-verified)
+-----------------------------------------------------------------
+The supplied Vivado flow targets Digilent Cmod S7-25:
+  part: xc7s25csga225-1
+  top: rv32i_soc
+  clock: 12 MHz (CLK_FREQ_MHZ default = 12)
+  UART: 9600 baud nominal, 8N1, no flow control
+
+For any other board, select its actual FPGA part, clock frequency, pinout,
+reset polarity, and I/O standards. Do not reuse these constraints blindly.
+
+IMPORTANT: The current hardware RAM has NO synthesizable $readmemh
+initialization. The simulation-only load in rv32i_uart_TB.sv does not
+initialize FPGA BRAM, and read_mem in run_vivado.tcl alone does not wire the
+firmware into memory_regfile. Before synthesis:
+  a. Build the desired firmware and copy build_uart\memory.mem to
+     test\memory.mem, or explicitly select another initialization path.
+  b. In main_memory in rv32i_soc.v, add a synthesizable initialization:
+       initial begin
+           $readmemh("memory.mem", memory_regfile);
+       end
+     This is a required hardware adaptation, NOT already applied here.
+     Run Vivado from test so that this path resolves; check synthesis reports
+     and messages confirm RAM inference and firmware initialization.
+  c. Do NOT synthesize rv32i_uart_TB.sv or rv32i_soc_TB.v.
+  d. Do NOT define ICARUS. Hardware needs real IOBUFs and the normal baud rate.
+
+The existing extra\test_uart.c is a one-shot simulation example and returns
+into entry.s's ebreak. For a stable FPGA greeting, make a separate hardware
+example using uart_print, wait for UART_TX_BUSY to clear, and stay in an
+infinite loop rather than returning. Rebuild its firmware before synthesis.
+Do not change the simulation example without also updating its checker.
+
+8. FPGA synthesis and programming outline
+------------------------------------------
+Use Vivado with support for the Spartan-7 device and the USB/JTAG cable driver.
+Vivado is not needed for either local simulation flow. For hardware only,
+download the supported Vivado installer from AMD:
+  https://www.amd.com/en/products/software/adaptive-socs-and-fpgas/vivado.html
+Use the edition/license approved for your target device. In the installer,
+select Spartan-7 device support for this board and install the cable drivers.
+Open Vivado after installation and confirm xc7s25csga225-1 is selectable
+before creating the project. USB-UART adapter drivers are separate; install
+the adapter manufacturer's approved driver if its COM port is not visible
+in Windows Device Manager.
+
+Do not run the supplied run_vivado.tcl unchanged: it deletes its runs folder,
+uses a fixed cable serial number, and immediately programs hardware.
+Instead use a fresh Vivado project or an independently reviewed Tcl flow.
+
+For a project:
+  - Add rtl\*.v and test\rv32i_soc.v as design sources.
+  - Add rtl as a Verilog include directory.
+  - Add the selected memory.mem initialization file.
+  - Set top rv32i_soc and part xc7s25csga225-1 for Cmod S7-25 only.
+  - Add "Vivado Files\Cmod-S7-25-Master.xdc".
+  - Ensure CLK_FREQ_MHZ agrees with the actual clock (12 on Cmod S7).
+  - Run synthesis, implementation, report_timing_summary,
+    report_utilization, and report_drc. Resolve timing and DRC failures.
+  - Generate the bitstream only after these checks pass.
+
+The existing XDC maps UART TX to B2 and UART RX to B1 (external header pins);
+it does NOT currently select the commented onboard USB-UART pins L12/K15.
+Verify against your board schematic before using either option.
+
+In Vivado Hardware Manager:
+  - Connect only the intended board and open its target.
+  - Confirm the device part and cable match the intended board.
+  - Select your newly generated bitstream, then Program Device.
+  - Do not reuse the fixed target ID in run_vivado.tcl.
+  - Standard JTAG programming is volatile; flash programming is a separate,
+    board-specific step if persistence across power cycles is required.
+
+For an external USB-UART adapter, use a compatible 3.3 V TTL interface:
+  FPGA TX -> adapter RX
+  FPGA RX <- adapter TX
+  common GND
+Do not attach RS-232 voltage levels or a 5 V signal to FPGA pins.
+Open the correct COM port at 9600 baud, 8N1, no flow control, then press/release
+the active-high reset button. Expect "Hi from UART" with no newline for the
+unchanged greeting. Opening the terminal before reset avoids missing it.
+
+9. Validation record
+---------------------
+Validated locally on 2026-11-27:
+  - QuestaSim 2024.1 on Windows: all 12 serial bytes matched, UART PASS.
+  - Verilator 5.020 in Ubuntu 24.04 WSL: same check, UART PASS.
+  - Firmware compiler: riscv64-unknown-elf-gcc 13.2.0.
+  - Negative checks in Questa: a corrupted greeting and a missing image
+    produced explicit failures and no UART PASS.
+  - A declaration-order correction in rv32i_soc.v was required by Questa;
+    the expressions were moved after their state declarations, unchanged.
+
+FPGA synthesis, implementation, timing closure, and physical programming
+were NOT performed. Complete sections 7-8 and validate on the actual board.

@@ -82,6 +82,8 @@ Inside the `Vivado Files/` folder are the following:
 
 
 ## Regression Tests
+For the local UART TX smoke test using QuestaSim or Verilator, and the required FPGA bring-up steps, see [test/how_to.txt](test/how_to.txt).
+
 The RISC-V toolchain `riscv64-unknown-elf-` and Modelsim executables `vsim` and `vlog` must be callable from PATH. If Modelsim executables are missing, the script will then call Icarus Verilog executables `iverilog` and `vvp` instead. Run **regression tests** inside `test/` directory either with:
  - `$ ./test.sh` = run regression tests for both `riscv-tests/isa/rv32ui/` and `riscv-tests/isa/rv32mi/`
  - `$ ./test.sh rv32ui` = run regression tests only for the `riscv-tests/isa/rv32ui/`

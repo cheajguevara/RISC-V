@@ -966,8 +966,6 @@ module i2c //SCCB mode(no pullups resistors needed) [REPEATED START NOT SUPPORTE
      
 
     //memory-mapped registers for controlling i2c
-    wire[7:0] i2c_busy = {7'b0, !((state_q == idle) || (state_q == stop_or_write) || (state_q == stop_or_read))}; //check if busy (busy unless we are on these states)
-    wire[7:0] i2c_read_data_ready = {7'b0, (state_q == stop_or_read)}; //check if data is ready to be read (data is ready ONLY WHEN we are already waiting for another read request!)
     reg[7:0] i2c_ack; //check last access request has been acknowledged by slave
     reg[7:0] i2c_stop; //write non-zero data here to stop current read/write transaction
 
@@ -993,6 +991,8 @@ module i2c //SCCB mode(no pullups resistors needed) [REPEATED START NOT SUPPORTE
                     stop_or_read = 8,
                     stop_or_write = 9;
     reg[3:0] state_q=idle,state_d;
+    wire[7:0] i2c_busy = {7'b0, !((state_q == idle) || (state_q == stop_or_write) || (state_q == stop_or_read))}; //check if busy (busy unless we are on these states)
+    wire[7:0] i2c_read_data_ready = {7'b0, (state_q == stop_or_read)}; //check if data is ready to be read (data is ready ONLY WHEN we are already waiting for another read request!)
      reg op_q=0,op_d;
      reg[3:0] idx_q=0,idx_d;
      reg[8:0] wr_data_q=0,wr_data_d;

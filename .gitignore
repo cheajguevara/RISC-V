@@ -1,0 +1,7 @@
+/.Xil/
+/*.log
+/*.jou
+/Vivado Files/.Xil/
+/Vivado Files/runs/
+/Vivado Files/*.log
+/Vivado Files/*.jou
