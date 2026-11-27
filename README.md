@@ -7,6 +7,7 @@ The original documentation, diagrams, sample applications, and reported results 
 
 # Table of Contents  
 - [Attribution and Thanks](#attribution-and-thanks)
+- [Initial FPGA Evaluation: JP & Team](#initial-fpga-evaluation-jp--team)
 - [Project Overview](#project-overview)
 - [Top Level Diagram (Classic 5-stage Pipeline)](#top-level-diagram-classic-5-stage-pipeline)
 - [Top Level Diagram (Memory-mapped Peripherals)](#top-level-diagram-memory-mapped-peripherals)
@@ -18,6 +19,17 @@ The original documentation, diagrams, sample applications, and reported results 
 - [Sample Application [Smart Garden Assistant with Real-time Monitoring and Security]](#sample-application-smart-garden-assistant-with-real-time-monitoring-and-security)
 - [Performance Metrics](#performance-metrics)
 - [Paper Access](#paper-access)
+
+## Initial FPGA Evaluation: JP & Team
+This design is intended as a starting point for **JP & Team** to try on their **Kria 260 ML FPGA platform**. Confirm the exact board and SOM variant before selecting the FPGA part or assigning pins.
+
+**The supplied FPGA constraints and Tcl flow target the Cmod S7, not the Kria platform.** Before hardware implementation, the team must:
+
+- Replace or adapt [Cmod-S7-25-Master.xdc](Vivado%20Files/Cmod-S7-25-Master.xdc) with board-specific user constraints for pin allocations, I/O standards, clocks, and reset. Verify UART, GPIO, and other peripheral connections against the actual board schematic.
+- Adapt [run_vivado.tcl](Vivado%20Files/run_vivado.tcl) for the correct FPGA part, constraint files, clock configuration, synthesis, placement, routing, and programming target. Do not reuse the existing Cmod S7 pin assignments or fixed cable identifier.
+- Match the SoC clock parameters to the hardware clock, initialize FPGA RAM with the firmware image, and check timing, utilization, and design-rule reports before generating and programming a bitstream.
+
+Start with the local UART simulation described in [test/how_to.txt](test/how_to.txt), then perform board-specific bring-up. **Kria hardware implementation and validation have not yet been performed.**
 
 ## Project Overview
 This project involves the design and implementation of the RISC-V Base 32 Integer core using Verilog HDL. This work includes a 5-stage pipeline processor core, which supports the Zicsr (Control Status Registers) extension. The design is RISC-V compliant and has successfully passed the `rv32ui` (RV32 User-Mode Integer-Only) and `rv32mi` (RV32 Machine-Mode Integer-Only) [tests provided by RISC-V International](https://github.com/riscv-software-src/riscv-tests). Additionally, this includes support for [FreeRTOS](https://www.freertos.org/).
