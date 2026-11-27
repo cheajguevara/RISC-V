@@ -2,6 +2,8 @@
  * PIC18F4550 interfacing with RTC DS1307
  * http://www.electronicwings.com
  */ 
+// Based on Angelo Jacobo's RISC-V project, with local changes in this repository.
+// Thank you to Angelo; his original LCD credit is preserved below.
 
 
 #include <stdint.h>

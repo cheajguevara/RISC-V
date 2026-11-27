@@ -1,15 +1,23 @@
+# RISC-V
+
+## Attribution and Thanks
+This repository is based on [Angelo Jacobo's original RISC-V project](https://github.com/AngeloJacobo/RISC-V), including his ideas, design, and implementation, with local changes maintained in this repository. Thank you, Angelo Jacobo, for sharing your work and providing the foundation for this project.
+
+The original documentation, diagrams, sample applications, and reported results below are credited to Angelo Jacobo unless explicitly identified as local changes. They are not independent validation of this modified version. Original author credits, third-party acknowledgments, and the MIT copyright notice in `LICENSE` are preserved.
+
 # Table of Contents  
-- [Project Overview](https://github.com/AngeloJacobo/RISC-V/tree/main#project-overview)
-- [Top Level Diagram (Classic 5-stage Pipeline)](https://github.com/AngeloJacobo/RISC-V/tree/main#top-level-diagram-classic-5-stage-pipeline)
-- [Top Level Diagram (Memory-mapped Peripherals)](https://github.com/AngeloJacobo/RISC-V/tree/main#top-level-diagram-memory-mapped-peripherals)
-- [Pipeline Features](https://github.com/AngeloJacobo/RISC-V/tree/main#pipeline-features)
-- [Supported Features of Zicsr Extension Module](https://github.com/AngeloJacobo/RISC-V/tree/main#supported-features-of-zicsr-extension-module)
-- [Regression Tests](https://github.com/AngeloJacobo/RISC-V/tree/main#regression-tests)
-- [Run Individual Tests](https://github.com/AngeloJacobo/RISC-V/tree/main#run-individual-tests)
-- [Install Design to FPGA (CMOD S7 FPGA Board)](https://github.com/AngeloJacobo/RISC-V/tree/main#install-design-to-fpga-cmod-s7-fpga-board)
-- [Sample Application [Smart Garden Assistant with Real-time Monitoring and Security]](https://github.com/AngeloJacobo/RISC-V/tree/main#sample-application-smart-garden-assistant-with-real-time-monitoring-and-security)
-- [Performance Metrics](https://github.com/AngeloJacobo/RISC-V/tree/main#performance-metrics)
-- [Paper Access](https://github.com/AngeloJacobo/RISC-V/tree/main#paper-access)
+- [Attribution and Thanks](#attribution-and-thanks)
+- [Project Overview](#project-overview)
+- [Top Level Diagram (Classic 5-stage Pipeline)](#top-level-diagram-classic-5-stage-pipeline)
+- [Top Level Diagram (Memory-mapped Peripherals)](#top-level-diagram-memory-mapped-peripherals)
+- [Pipeline Features](#pipeline-features)
+- [Supported Features of Zicsr Extension Module](#supported-features-of-zicsr-extension-module)
+- [Regression Tests](#regression-tests)
+- [Run Individual Tests](#run-individual-tests)
+- [Install Design to FPGA (CMOD S7 FPGA Board)](#install-design-to-fpga-cmod-s7-fpga-board)
+- [Sample Application [Smart Garden Assistant with Real-time Monitoring and Security]](#sample-application-smart-garden-assistant-with-real-time-monitoring-and-security)
+- [Performance Metrics](#performance-metrics)
+- [Paper Access](#paper-access)
 
 ## Project Overview
 This project involves the design and implementation of the RISC-V Base 32 Integer core using Verilog HDL. This work includes a 5-stage pipeline processor core, which supports the Zicsr (Control Status Registers) extension. The design is RISC-V compliant and has successfully passed the `rv32ui` (RV32 User-Mode Integer-Only) and `rv32mi` (RV32 Machine-Mode Integer-Only) [tests provided by RISC-V International](https://github.com/riscv-software-src/riscv-tests). Additionally, this includes support for [FreeRTOS](https://www.freertos.org/).
@@ -95,6 +103,7 @@ Below is the expected output after running `$ ./test.sh`:
  - `$ ./test.sh freertos -install` = compile and install FreeRTOS program to FPGA board
 
 ## Sample Application [Smart Garden Assistant with Real-time Monitoring and Security]
+This sample application and its linked schematic and demonstration are from Angelo Jacobo's original project. Thank you to Angelo for sharing this example.
 The application code for this project can be found in `test/freertos/freertos.c`. The schematic is presented below along with the mobile app to access the device via Bluetooth. This mobile app was developed using [MIT App Inventor](https://appinventor.mit.edu/). The `apk` file is located at `test/freertos/mobile_app.apk` and the `aia` file, which can be imported to MIT App Inventor for further customization, is at `test/freertos/mobile_app.aia`.  
 ![image](https://github.com/AngeloJacobo/RISC-V/assets/87559347/f3ccf912-d768-4635-a7ee-a862aa411870)
  Below is the video demonstration for the sample application:  
@@ -103,6 +112,7 @@ The application code for this project can be found in `test/freertos/freertos.c`
 
 
 ## Performance Metrics 
+These are the results reported by Angelo Jacobo for the original design, not measurements of the local changes.
 The whole design (core + zicsr + memory-mapped peripherals + 16KB memory) is implemented on an Arty S7 FPGA board. The following metrics were collected:  
 - Maximum operating frequency: 90MHz  
 - Resource Utilization: 1780 LUT, 1346 FF   
@@ -111,7 +121,7 @@ The whole design (core + zicsr + memory-mapped peripherals + 16KB memory) is imp
 ![image](https://user-images.githubusercontent.com/87559347/229773269-1f06e104-c436-4aee-9ab1-b7cb840e866e.png)
 
 ## Paper Access
-The title of the paper is `Design, Implementation, and Verification of a 32-bit RISC-V Processor with Real-Time Operating System and Regression Testing Framework`. As of this moment, the paper remains unpublished so I have refrained on linking it in this public repository. But I will post it here as soon as it is published (hopefully). But if you are still interested to have a look at the paper, you can chat me via [my LinkedIn](https://www.linkedin.com/in/angelo-jacobo/) so we can discuss it. Below is the abstract of the paper:   
+Angelo Jacobo's original project references the paper `Design, Implementation, and Verification of a 32-bit RISC-V Processor with Real-Time Operating System and Regression Testing Framework`. The original README described it as unpublished; this repository does not confirm its current publication status. For inquiries, contact [Angelo Jacobo on LinkedIn](https://www.linkedin.com/in/angelo-jacobo/). Thank you to Angelo for providing the research behind this project. The original abstract is reproduced below with attribution:
 
 > RISC-V, an open standard Instruction Set Architecture (ISA), is gaining traction in various industries recently due to its open nature, straightforward design, modularity, and scalability. This paper presents the design, implementation, and verification of a 32-bit RISC-V processor with Real-Time Operating System (RTOS) support and a regression testing framework. The RISC-V core is designed using Verilog Hardware Description Language (HDL) based on the classic five-stage pipeline architecture. A comprehensive regression test is then conducted to ensure the processor core's compliance with the RISC-V ISA specifications. Thereafter, FreeRTOS is then integrated into the core, enabling effective management of time-sensitive microcontroller applications and multitasking, proving its relevance in the Internet of Things (IoT) domain. Top-level peripherals and a custom software library are also integrated to enhance the core's versatility and user-friendliness. A real-world application, the "Smart Garden Assistant with Real-time Monitoring and Security," is then developed to demonstrate the functioning RISC-V core with RTOS capability. Finally, a design evaluation is conducted and a comparative analysis is then performed to assess the design implementation against previous studies. This study aims to contribute to the growing body of research on RISC-V processors, emphasizing their value in the emerging era of open-source and customizable processor architectures.
 

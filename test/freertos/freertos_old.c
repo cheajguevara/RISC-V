@@ -1,4 +1,6 @@
 // This is sourced from: https://github.com/stnolting/neorv32/blob/main/sw/example/demo_freeRTOS/main.c
+// Based on Angelo Jacobo's RISC-V integration, with local changes in this repository.
+// Thank you to Angelo; his original LCD credit is preserved below.
 
 /* Standard includes. */
 #include <stdint.h>

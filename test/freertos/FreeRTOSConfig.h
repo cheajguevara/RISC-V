@@ -76,6 +76,8 @@
 
 /******************************************************************************
  * Modified for the RISC-V core: https://github.com/AngeloJacobo/RISC-V
+ * This repository builds on Angelo Jacobo's work with local changes.
+ * Thank you to Angelo for the original RISC-V integration.
  ******************************************************************************/
 #define configMTIME_BASE_ADDRESS 	( 0x80000000UL  )
 #define configMTIMECMP_BASE_ADDRESS ( 0x80000008UL  )
