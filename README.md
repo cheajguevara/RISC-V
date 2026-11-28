@@ -1,3 +1,10 @@
+
+阿杰·库马尔·达什与吉特哈布代码助手合作开发了此设计
+
+AJAY "MARKUS" DASH
+
+🎸 ✈️ ❤️ 😴 😴
+
 # RISC-V
 
 ## Attribution and Thanks
